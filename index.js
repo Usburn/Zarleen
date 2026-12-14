@@ -7,14 +7,19 @@ import dotenv from "dotenv";
 dotenv.config();
 
 
-const db = new pg.Client({
+// Pool: reconnects automatically if a connection is dropped
+const db = new pg.Pool({
     connectionString: process.env.DATABASE_URL,
     statement_timeout: 10000,
-    query_timeout: 10000
+    query_timeout: 10000,
+    connectionTimeoutMillis: 10000,
+    idleTimeoutMillis: 30000,
+    keepAlive: true
 });
+db.on("error", (err) => console.error("Erreur pool PostgreSQL :", err));
 
 try {
-    await db.connect();
+    await db.query("SELECT 1");
     console.log("DB connected ☁️");
 } catch (err) {
     console.error("Erreur PostgreSQL :", err);
@@ -109,8 +114,26 @@ async function dailyMilk() {
         LIMIT 1;
     `, [date]);
 
+    // Total drunk per day for the last 7 days (including today)
+    const jours = [];
+    for (let i = 6; i >= 0; i--) {
+        const d = new Date(now);
+        d.setDate(d.getDate() - i);
+        jours.push(d.toLocaleDateString("en-CA", { timeZone: APP_TIMEZONE }));
+    }
+    const weekResult = await db.query(`
+        SELECT to_char(date_donnee::DATE, 'YYYY-MM-DD') AS jour,
+               SUM(quantite) AS total
+        FROM donnees
+        WHERE date_donnee::DATE BETWEEN $1::DATE AND $2::DATE
+        GROUP BY 1;
+    `, [jours[0], jours[6]]);
+    const parJour = Object.fromEntries(weekResult.rows.map(r => [r.jour, Number(r.total) || 0]));
+    const semaine = jours.map(j => ({ jour: j, total: parJour[j] || 0 }));
+
     // Build final result object
     return {
+        semaine,
         aujourdHui: Number(aujourdHui?.total_quantite) || 0,
         hier: Number(hierResult?.total_quantite) || 0,
         quantiteLaitAujourdHui: Number(stats.quantite_lait_total) || 0,
@@ -436,9 +459,13 @@ app.post("/post_commentaires", upload.single("image"), async (req, res) => {
 
 
 app.get("/statistique", async(req, res)=>{
-    const result = await dailyMilk();
-
-    res.render("pages/statistique.ejs", {result})
+    try {
+        const result = await dailyMilk();
+        res.render("pages/statistique.ejs", {result});
+    } catch (error) {
+        console.error("Erreur /statistique :", error);
+        res.status(500).send("Erreur lors du chargement des statistiques");
+    }
 });
 
 
