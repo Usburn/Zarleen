@@ -114,8 +114,26 @@ async function dailyMilk() {
         LIMIT 1;
     `, [date]);
 
+    // Total drunk per day for the last 7 days (including today)
+    const jours = [];
+    for (let i = 6; i >= 0; i--) {
+        const d = new Date(now);
+        d.setDate(d.getDate() - i);
+        jours.push(d.toLocaleDateString("en-CA", { timeZone: APP_TIMEZONE }));
+    }
+    const weekResult = await db.query(`
+        SELECT to_char(date_donnee::DATE, 'YYYY-MM-DD') AS jour,
+               SUM(quantite) AS total
+        FROM donnees
+        WHERE date_donnee::DATE BETWEEN $1::DATE AND $2::DATE
+        GROUP BY 1;
+    `, [jours[0], jours[6]]);
+    const parJour = Object.fromEntries(weekResult.rows.map(r => [r.jour, Number(r.total) || 0]));
+    const semaine = jours.map(j => ({ jour: j, total: parJour[j] || 0 }));
+
     // Build final result object
     return {
+        semaine,
         aujourdHui: Number(aujourdHui?.total_quantite) || 0,
         hier: Number(hierResult?.total_quantite) || 0,
         quantiteLaitAujourdHui: Number(stats.quantite_lait_total) || 0,

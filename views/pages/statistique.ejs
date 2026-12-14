@@ -43,6 +43,8 @@
         <%= result.selleAujourdHui %>
     </p>
 
+    <div id="graph-semaine" style="width:100%;max-width:700px;height:350px;margin:20px auto;"></div>
+
 <% } %>
 
      <h1>Formulaire de collecte de données</h1>
@@ -93,6 +95,22 @@
 </main>
 
 <script src="/js/script.js"></script>
+<script src="https://code.highcharts.com/highcharts.js"></script>
+<% if (locals.result) { %>
+<script>
+  const semaine = <%- JSON.stringify(result.semaine || []) %>;
+  Highcharts.chart('graph-semaine', {
+    chart: { type: 'column' },
+    title: { text: 'Quantité bue - 7 derniers jours' },
+    xAxis: { categories: semaine.map(d => d.jour) },
+    yAxis: { min: 0, title: { text: 'ml' } },
+    tooltip: { valueSuffix: ' ml' },
+    legend: { enabled: false },
+    credits: { enabled: false },
+    series: [{ name: 'Quantité bue', data: semaine.map(d => d.total), dataLabels: { enabled: true } }]
+  });
+</script>
+<% } %>
 <script>
   document.addEventListener('DOMContentLoaded', function() {
     const now = new Date();
