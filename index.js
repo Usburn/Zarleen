@@ -7,14 +7,19 @@ import dotenv from "dotenv";
 dotenv.config();
 
 
-const db = new pg.Client({
+// Pool: reconnects automatically if a connection is dropped
+const db = new pg.Pool({
     connectionString: process.env.DATABASE_URL,
     statement_timeout: 10000,
-    query_timeout: 10000
+    query_timeout: 10000,
+    connectionTimeoutMillis: 10000,
+    idleTimeoutMillis: 30000,
+    keepAlive: true
 });
+db.on("error", (err) => console.error("Erreur pool PostgreSQL :", err));
 
 try {
-    await db.connect();
+    await db.query("SELECT 1");
     console.log("DB connected ☁️");
 } catch (err) {
     console.error("Erreur PostgreSQL :", err);
@@ -436,9 +441,13 @@ app.post("/post_commentaires", upload.single("image"), async (req, res) => {
 
 
 app.get("/statistique", async(req, res)=>{
-    const result = await dailyMilk();
-
-    res.render("pages/statistique.ejs", {result})
+    try {
+        const result = await dailyMilk();
+        res.render("pages/statistique.ejs", {result});
+    } catch (error) {
+        console.error("Erreur /statistique :", error);
+        res.status(500).send("Erreur lors du chargement des statistiques");
+    }
 });
 
 
